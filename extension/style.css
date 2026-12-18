@@ -59,6 +59,9 @@ article {
   border-radius: 14px;
 }
 .tag { font-size: 12px; font-weight: 700; color: var(--blue); text-align: center; padding: 11px 0; border-radius: 10px; background: var(--tint) }
+.player .tag { color: var(--red); background: color-mix(in srgb, var(--red) 9%, transparent) }
+#rewind { display: flex; align-items: center; gap: 7px; margin-top: 16px; cursor: pointer }
+#rewind input { width: 16px; height: 16px; accent-color: var(--blue) }
 strong, small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 strong { font-weight: 600 }
 small { font-size: 12px; font-weight: 400; color: var(--subtle); margin-top: 2px }

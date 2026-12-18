@@ -1,5 +1,6 @@
 import { bytes, filename, time } from './media.js';
 import { recordTab, recordingFormat } from './recorder.js';
+import { recordPlayer } from './player.js';
 import { inspectStream, saveStream } from './streams.js';
 import { temporaryFile, cleanStaleFiles, exportFile } from './staging.js';
 
@@ -13,7 +14,8 @@ const audio = $('audio');
 const key = 'job:' + location.hash.slice(1);
 const job = (await chrome.storage.session.get(key))[key];
 if (job) await chrome.storage.session.remove(key);
-const recording = job?.kind === 'record';
+const player = job?.kind === 'player';
+const recording = player || job?.kind === 'record';
 const staged = !window.showSaveFilePicker;
 let controller, media, format, handle, temp;
 let busy = false;
@@ -39,6 +41,12 @@ const messages = {
   DASH_SEGMENTS: 'Этот тип DASH пока не поддерживается. Нужен статический поток с отдельными фрагментами.',
   MANIFEST: 'Сервер не вернул подходящий плейлист. Обновите страницу с видео и повторите поиск.',
   TAB_REQUIRED: 'В окне доступа выберите вкладку браузера с видео.',
+  PLAYER_GONE: 'Плеер был закрыт или заменён. Вернитесь на страницу и снова откройте расширение.',
+  PLAYER_PAUSED: 'Запустите видео в исходной вкладке и повторите запись.',
+  PLAYER_DENIED: 'Браузер не разрешил захват видеодорожки. Для обычного видео выберите «Записать вкладку» в расширении.',
+  CANNOT_SEEK: 'Плеер не разрешил перемотку. Снимите отметку «Перемотать видео» и повторите запись.',
+  SLOW_DISK: 'Не удалось записать данные достаточно быстро. Выберите другой диск.',
+  RECORD: 'Браузер прервал запись. Попробуйте «Записать вкладку» в расширении.',
   EMPTY: 'Получен пустой файл. Запустите видео и попробуйте снова.',
   NotAllowedError: 'Не получено разрешение на запись или сохранение файла.',
   NotReadableError: 'Браузер не смог получить изображение вкладки. Повторите выбор.',
@@ -59,7 +67,7 @@ function action(button, label, handler) {
 }
 
 function hideControls() {
-  for (const id of ['start', 'pause', 'cancel', 'options', 'meter', 'note']) $(id).hidden = true;
+  for (const id of ['start', 'pause', 'cancel', 'options', 'meter', 'note', 'rewind']) $(id).hidden = true;
 }
 
 function failed(error) {
@@ -99,7 +107,8 @@ async function prepare() {
   try {
     if (!job) throw new Error('EXPIRED');
     $('title').textContent = job.title;
-    $('origin').textContent = recording ? 'Запись вкладки' : job.kind + ' → MP4  ·  ' + new URL(job.url).hostname;
+    $('origin').textContent = player ? 'Запись плеера · ' + job.height + 'p'
+      : recording ? 'Запись вкладки' : job.kind + ' → MP4  ·  ' + new URL(job.url).hostname;
     if (staged) {
       if (!navigator.storage?.getDirectory) throw new Error('UNSUPPORTED');
       await cleanStaleFiles();
@@ -108,6 +117,15 @@ async function prepare() {
     }
     if (recording) {
       format = recordingFormat();
+      if (player) {
+        $('note').textContent = 'Не закрывайте вкладку с видео и эту страницу до завершения записи.'
+          + (staged ? ' Для временной копии понадобится свободное место.' : '');
+        status('В файл ' + format.ext.toUpperCase() + ' попадут видео и доступный звук из плеера. '
+          + 'Запись идёт в реальном времени до конца видео или нажатия «Завершить запись». Оставьте обе вкладки открытыми.');
+        $('rewind').hidden = !(job.duration && job.seekable);
+        action(start, staged ? 'Начать запись' : 'Выбрать файл и записать', chooseFile);
+        return;
+      }
       status((staged ? 'Выберите' : 'Сначала укажите, куда сохранить ' + format.ext.toUpperCase() + '. Затем выберите')
         + ' вкладку с плеером и включите передачу звука. В запись попадёт всё видимое содержимое этой вкладки.');
       action(start, staged ? 'Выбрать вкладку и записать' : 'Выбрать файл', chooseFile);
@@ -143,7 +161,7 @@ async function chooseFile() {
       suggestedName: filename(job.title, ext),
       types: [{ description: 'Видео ' + ext.toUpperCase(), accept: { ['video/' + ext]: ['.' + ext] } }],
     });
-    if (recording) {
+    if (recording && !player) {
       status('После выбора вкладки запись начнётся сразу. Для завершения вернитесь сюда или остановите показ в браузере.');
       action(start, 'Выбрать вкладку и записать', writeVideo);
     } else await writeVideo();
@@ -159,13 +177,20 @@ function streamProgress(fraction, seconds, size) {
   $('stats').textContent = [time(seconds), bytes(size)].filter(Boolean).join(' · ');
 }
 
-function recordProgress(seconds, size, hasAudio, state) {
+function recordProgress(seconds, size, hasAudio, state, videoPaused) {
   if (state === 'inactive') return;
   const paused = state === 'paused';
-  $('percent').textContent = time(seconds);
+  $('percent').textContent = time(seconds) + (player && job.duration ? ' / ' + time(job.duration) : '');
   $('stats').textContent = bytes(size);
   pause.textContent = paused ? 'Продолжить' : 'Пауза';
   pause.hidden = start.hidden = false;
+  if (player) {
+    const sound = hasAudio ? ' со звуком.' : '. Звуковая дорожка недоступна.';
+    status(paused ? 'Запись приостановлена. Воспроизведение в плеере продолжается.'
+      : videoPaused ? 'Плеер на паузе. Продолжите воспроизведение в исходной вкладке.'
+        : 'Идёт запись плеера' + sound);
+    return;
+  }
   status((paused ? 'На паузе' : 'Идёт запись') + (hasAudio ? ' со звуком.' : ' без звука. Включите передачу звука при выборе вкладки.'));
 }
 
@@ -194,7 +219,7 @@ async function writeVideo() {
   $('note').hidden = $('meter').hidden = false;
   meter.hidden = recording;
   streamProgress(0, 0, 0);
-  status(recording ? 'Выберите вкладку с плеером…' : 'Сохраняю видео на диск…');
+  status(player ? 'Подключаюсь к плееру…' : recording ? 'Выберите вкладку с плеером…' : 'Сохраняю видео на диск…');
   let file;
   try {
     file = await handle.createWritable();
@@ -202,7 +227,10 @@ async function writeVideo() {
     if (recording) {
       start.textContent = 'Завершить запись';
       start.disabled = pause.disabled = false;
-      size = await recordTab(file, format, { stop: start, pause }, recordProgress);
+      const controls = { stop: start, pause };
+      size = player
+        ? await recordPlayer(job, file, format, controls, recordProgress, $('from-start').checked)
+        : await recordTab(file, format, controls, recordProgress);
     } else {
       action(cancel, 'Отменить', () => {
         cancel.disabled = true;

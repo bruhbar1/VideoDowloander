@@ -74,15 +74,37 @@ function card(item) {
   return row;
 }
 
+function playerCard(player) {
+  const row = $('row').content.firstElementChild.cloneNode(true);
+  row.classList.add('player');
+  row.querySelector('.tag').textContent = 'REC';
+  row.querySelector('strong').textContent = 'Плеер · ' + player.height + 'p';
+  row.querySelector('small').textContent = player.duration
+    ? time(player.position) + ' / ' + time(player.duration) : 'В реальном времени';
+  const button = row.querySelector('button');
+  button.querySelector('svg').remove();
+  button.textContent = 'Записать';
+  button.onclick = () => openJob({ kind: 'player', tabId: tab.id, ...player })
+    .catch(() => report('Не удалось открыть окно записи плеера.'));
+  return row;
+}
+
 async function render() {
   const data = await chrome.storage.session.get(key);
   const items = mergeSources(data[key] || [], frames);
-  $('sources').replaceChildren(...items.map(card));
-  $('results').classList.toggle('empty', !items.length);
+  const players = frames.flatMap(({ result, frameId, documentId }) =>
+    (result?.players || []).map(player => ({ ...player, frameId, documentId })));
+  players.sort((a, b) => Number(a.paused) - Number(b.paused) || b.height - a.height);
+  const primary = items.filter(item => item.player || isStream(item));
+  const secondary = items.filter(item => !item.player && !isStream(item));
+  $('sources').replaceChildren(...primary.map(card), ...players.map(playerCard), ...secondary.map(card));
+  $('results').classList.toggle('empty', !items.length && !players.length);
   $('results').textContent = items.length ? 'Найдено источников · ' + items.length
     : !page ? 'Поиск работает на обычных HTTP- и HTTPS-страницах.'
+    : players.length ? 'Прямая ссылка не найдена. Можно записать только видео из плеера в реальном времени.'
+    : frames.some(frame => frame.result?.protectedVideo) ? 'Плеер использует защиту воспроизведения. Скачивание недоступно.'
     : frames.some(frame => frame.result?.streaming)
-      ? 'Плеер воспроизводит поток. Обновите страницу, запустите видео и снова откройте расширение.'
+      ? 'Ссылки на файл нет. Если плеер уже запущен, используйте «Записать вкладку» ниже.'
       : 'Пока нет видео. Запустите воспроизведение и нажмите кнопку обновления вверху.';
 }
 

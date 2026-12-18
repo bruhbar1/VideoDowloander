@@ -5,7 +5,7 @@ const mimeExtensions = {
   'video/x-m4v': 'm4v', 'video/x-ms-wmv': 'wmv',
 };
 const videoExtension = /\.(mp4|webm|mov|m4v|ogv|mkv|avi|flv|wmv|mpg|mpeg|3gp)$/i;
-const streamTypes = /^(?:application|audio)\/(?:vnd\.apple\.mpegurl|x-mpegurl|mpegurl)$/;
+const streamTypes = /^(?:application|audio|video)\/(?:vnd\.apple\.mpegurl|x-mpegurl|mpegurl|x-m3u8|m3u8)$/;
 const part = /(?:\.(?:m4s|m4a|ts|aac|cmfv|cmfa|vtt|mp3|mp4a)|(?:^|\/)(?:init(?:ialization)?|seg(?:ment)?|chunk|frag(?:ment)?|part|audio)(?:[_.-]?\d.*|[-_.].*)?\.(?:mp4|webm))$/i;
 
 export function webUrl(url) {
@@ -25,10 +25,23 @@ export function classify(url, contentType = '', fromVideo = false) {
   const mime = contentType.split(';')[0].trim().toLowerCase();
   const path = parsed.pathname;
   if (mime === 'text/html' || mime.startsWith('image/')) return null;
-  if (streamTypes.test(mime) || /\.m3u8?$/i.test(path)) return { kind: 'HLS', ext: 'mp4' };
-  if (mime === 'application/dash+xml' || /\.mpd$/i.test(path)) return { kind: 'DASH', ext: 'mp4' };
+  if (streamTypes.test(mime) || /\.m3u8?\/?$/i.test(path)) return { kind: 'HLS', ext: 'mp4' };
+  if (mime === 'application/dash+xml' || /\.mpd\/?$/i.test(path)) return { kind: 'DASH', ext: 'mp4' };
   if ((!fromVideo && part.test(path)) || mime.startsWith('audio/') || mime === 'video/mp2t') return null;
   const ext = Object.hasOwn(mimeExtensions, mime) ? mimeExtensions[mime] : videoExtension.exec(path)?.[1]?.toLowerCase();
+  // Some CDNs serve the playlist through an extensionless route. Never
+  // classify the segment requests as playlists just because they contain /hls/.
+  if (!ext && /^(?:application\/(?:octet-stream|binary)|text\/plain|binary\/octet-stream)?$/.test(mime)) {
+    const format = (parsed.searchParams.get('format') || parsed.searchParams.get('type') || '').toLowerCase();
+    const name = parsed.searchParams.get('filename') || parsed.searchParams.get('file') || '';
+    if (/^(?:mpd|dash)$/.test(format) || /\.mpd$/i.test(name) || /\/(?:dash\/manifest|manifest\.mpd)\/?$/i.test(path)) {
+      return { kind: 'DASH', ext: 'mp4' };
+    }
+    if (/^(?:hls|m3u8)$/.test(format) || /\.m3u8$/i.test(name)
+      || /\/(?:m3u8|hls\/(?:index|master|playlist|manifest)|(?:index|master|playlist)\.m3u8\/[^/]+)\/?$/i.test(path)) {
+      return { kind: 'HLS', ext: 'mp4' };
+    }
+  }
   if (!ext && !fromVideo) return null;
   return { kind: 'file', ext: ext || 'mp4' };
 }

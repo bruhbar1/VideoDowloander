@@ -27,6 +27,18 @@ test('extension and content type detection includes extensionless APIs', () => {
   }
 });
 
+test('opaque playlist routes, filename hints and alternative MIME types', () => {
+  for (const part of ['hls/playlist?token=ABC', 'play?format=hls', 'watch?file=video%2Em3u8', 'video/m3u8/']) {
+    assert.equal(classify(host + part, 'application/octet-stream')?.kind, 'HLS');
+  }
+  assert.equal(classify(host + 'watch', 'video/x-mpegurl')?.kind, 'HLS');
+  assert.equal(classify(host + 'dash/manifest', 'text/plain')?.kind, 'DASH');
+  for (const part of ['hls/chunk-01.ts?format=hls', 'hls/fragment', 'assets/manifest.json', 'dash/video.m4s']) {
+    assert.equal(classify(host + part, 'application/octet-stream'), null);
+  }
+  assert.equal(classify(host + 'hls/playlist', 'application/json'), null);
+});
+
 test('partial content reports the full length', () => {
   const request = { url: host + 'raw', method: 'GET', statusCode: 206, responseHeaders: [
     { name: 'Content-Type', value: 'Video/MP4' }, { name: 'Content-Range', value: 'bytes 10-19/45000' },

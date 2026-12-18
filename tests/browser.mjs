@@ -39,6 +39,7 @@ ffmpeg('-i', 'lesson.mp4', '-vf', 'scale=320:180', '-c:v', 'libx264', '-preset',
 fs.writeFileSync(path.join(fixtures, 'master.m3u8'), '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=320x180\nlow.m3u8\n'
   + '#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=480x270\nhigh.m3u8\n');
 ffmpeg('-i', 'lesson.mp4', '-c', 'copy', '-f', 'dash', '-seg_duration', '2', 'demo.mpd');
+ffmpeg('-i', 'lesson.mp4', '-c', 'copy', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'source.bin');
 ffmpeg('-f', 'lavfi', '-i', 'color=c=navy:s=160x90:r=2', '-f', 'lavfi', '-i', 'anullsrc=channel_layout=mono:sample_rate=16000',
   '-t', '8121', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '60', '-c:a', 'aac', '-b:a', '16k',
   '-hls_time', '30', '-hls_list_size', '0', 'long.m3u8');
@@ -53,6 +54,25 @@ function serve(req, res) {
   const { pathname, search } = new URL(req.url, 'http://localhost');
   const name = pathname.slice(1);
   requests.push(req.url);
+  if (name === 'course') {
+    res.setHeader('Content-Type', 'text/html;charset=utf-8');
+    res.end('<title>Северное сияние. Как снимать ночью</title><iframe width="600" height="360" src="' + base + '/mse"></iframe>');
+    return;
+  }
+  if (name === 'mse') {
+    res.setHeader('Content-Type', 'text/html');
+    res.end('<video controls width="480"></video><script>'
+      + 'const video=document.querySelector("video"), ms=new MediaSource();video.src=URL.createObjectURL(ms);'
+      + 'ms.onsourceopen=async()=>{const buf=ms.addSourceBuffer(\'video/mp4; codecs="avc1.42C01E, mp4a.40.2"\');'
+      + 'buf.onupdateend=()=>ms.endOfStream();buf.appendBuffer(await (await fetch("source.bin")).arrayBuffer());};'
+      + '</script>');
+    return;
+  }
+  if (name === 'hls/playlist') {
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.end(high.replaceAll('high', base + '/high'));
+    return;
+  }
   if (name === 'empty') {
     res.setHeader('Content-Type', 'text/html');
     res.end('<title>Empty</title>');
@@ -282,6 +302,43 @@ async function run() {
   assert.match(await panel.locator('article').innerText(), /WEBM/);
   await panel.close();
   console.log('Отличили файл Blob от MediaSource');
+  await site.goto(main.url + '/course');
+  const player = site.frameLocator('iframe').locator('video');
+  await player.click({ position: { x: 120, y: 80 } });
+  await player.evaluate(async v => {
+    v.volume = 0.05;
+    await v.play();
+    v.currentTime = 2;
+  });
+  panel = await popup();
+  assert.equal(await panel.locator('article').count(), 1);
+  assert.match(await panel.locator('.player').innerText(), /270p/);
+  await panel.locator('body').screenshot({ path: path.join(work, 'player.png') });
+  const captureTab = context.waitForEvent('page', p => p.url().includes('save.html'));
+  await panel.getByRole('button', { name: 'Записать', exact: true }).click();
+  const capture = await captureTab;
+  await capture.check('#from-start');
+  await capture.click('#start');
+  await capture.waitForFunction(() => document.getElementById('status').textContent.includes('Сохранено') || document.querySelector('.error'));
+  assert.match(await capture.locator('#status').innerText(), /Сохранено/);
+  const result = await copyResult(capture, 'player.video');
+  assert.equal(result.height, 270);
+  assert.ok(result.duration >= 6.4 && result.duration < 8.5);
+  await capture.close();
+  console.log('Запись MediaSource из iframe с перемоткой и автоостановкой прошла');
+  await site.frames().find(frame => frame.url() === base + '/mse').evaluate(() => fetch('/hls/playlist?signature=secret').then(r => r.text()));
+  panel = await popup();
+  assert.equal(await panel.locator('article').filter({ hasText: 'HLS' }).count(), 1);
+  assert.ok(!(await panel.locator('body').innerText()).includes('secret'));
+  const streamTab = context.waitForEvent('page', p => p.url().includes('save.html'));
+  await panel.locator('article').filter({ hasText: 'HLS' }).locator('button').click();
+  const stream = await streamTab;
+  await stream.getByText('Сохранить MP4').click();
+  await stream.getByText(/^Сохранено/).waitFor();
+  const opaque = await copyResult(stream, 'opaque.mp4');
+  assert.ok(Math.abs(opaque.duration - 7) < 0.15);
+  await stream.close();
+  console.log('Скачан HLS без расширения с типом application/octet-stream');
   for (const [name, expected] of [['protected', /DRM/], ['live', /прямой эфир/]]) {
     const job = await openHls(name);
     assert.match(await job.locator('#status').innerText(), expected);

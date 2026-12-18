@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "VideoExporter",
   "description": "Находит видео на странице и во встроенных плеерах. Сохраняет файлы, собирает HLS и DASH в MP4, записывает выбранную вкладку.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minimum_chrome_version": "116",
   "permissions": ["downloads", "scripting", "storage", "webRequest"],
   "host_permissions": ["http://*/*", "https://*/*"],

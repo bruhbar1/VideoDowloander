@@ -43,7 +43,7 @@ await writeFile('extension/vendor/NOTICE.txt', notices.join('\n\n'));
 const paths = [
   'manifest.json', 'background.js', 'popup.html', 'popup.js', 'style.css',
   'media.js', 'scan.js', 'save.html', 'save.js', 'streams.js', 'dash.js',
-  'recorder.js', 'staging.js', 'vendor/media.js', 'vendor/NOTICE.txt',
+  'recorder.js', 'player.js', 'staging.js', 'vendor/media.js', 'vendor/NOTICE.txt',
   'icons/16.png', 'icons/32.png', 'icons/48.png', 'icons/128.png',
 ].sort();
 const files = {};
