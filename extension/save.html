@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сохранение видео · VideoExporter</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="save.js"></script>
+</head>
+<body class="save">
+  <main>
+    <div class="brand"><img src="icons/48.png" alt="">VideoExporter</div>
+    <section>
+      <div id="origin" class="eyebrow"></div>
+      <h1 id="title" dir="auto">Подготовка видео</h1>
+      <div id="options" hidden>
+        <label>Качество<select id="quality"></select></label>
+        <label>Звук<select id="audio"></select></label>
+      </div>
+      <div id="meter" hidden>
+        <div class="metrics"><b id="percent"></b><span id="stats"></span></div>
+        <progress max="1" value="0"></progress>
+      </div>
+      <p role="status" id="status">Открываю источник…</p>
+      <div class="actions">
+        <button id="start" class="primary" hidden></button>
+        <button id="pause" hidden>Пауза</button>
+        <button id="cancel" hidden>Отменить</button>
+      </div>
+    </section>
+    <p id="note">Оставьте эту вкладку открытой до завершения сохранения.</p>
+  </main>
+</body>
+</html>

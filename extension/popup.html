@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>VideoExporter</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body class="popup">
+  <header>
+    <div class="brand"><img src="icons/48.png" alt="">VideoExporter</div>
+    <button class="icon" id="refresh" title="Повторить поиск" aria-label="Повторить поиск">
+      <svg viewBox="0 0 24 24"><path d="M20 5v6h-6m6-1a8 8 0 1 0-1.6 7"/></svg>
+    </button>
+  </header>
+  <main>
+    <div class="eyebrow" id="host"></div>
+    <h1 id="page-title" dir="auto"></h1>
+    <div id="results" role="status">Ищу видео…</div>
+    <div id="sources"></div>
+    <p id="feedback" role="alert" hidden></p>
+  </main>
+  <footer>
+    <button id="record">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle fill="currentColor" cx="12" cy="12" r="4"/></svg>
+      <span>Записать вкладку<small>Для эфиров и плееров без прямой ссылки</small></span>
+      <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+    </button>
+  </footer>
+  <template id="row">
+    <article>
+      <div class="tag"></div>
+      <div class="info"><strong dir="auto"></strong><small></small></div>
+      <button class="primary">
+        <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        <span></span>
+      </button>
+    </article>
+  </template>
+</body>
+</html>

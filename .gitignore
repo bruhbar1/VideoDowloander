@@ -1,0 +1,26 @@
+# Dependencies, build output and local test media
+/node_modules/
+/dist/
+/test-results/
+/playwright-report/
+/coverage/
+*.log
+
+# Local brief, screenshots, credentials and signing keys
+/ref/
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.pfx
+*.crx
+*.har
+
+# Local editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

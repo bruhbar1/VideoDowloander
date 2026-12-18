@@ -1,0 +1,23 @@
+{
+  "name": "video-exporter",
+  "version": "1.0.0",
+  "description": "Chromium extension for downloading videos, saving HLS and DASH as MP4, and recording a browser tab.",
+  "private": true,
+  "engines": { "node": "^22.13.0 || >=24" },
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "dependencies": {
+    "mediabunny": "1.66.8",
+    "mpd-parser": "1.4.1"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "playwright": "1.66.1"
+  }
+}
