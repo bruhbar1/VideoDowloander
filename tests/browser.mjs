@@ -159,8 +159,19 @@ async function copyResult(page, name) {
     assert.ok(audible > 2000, name + ' содержит тишину');
   }
   const video = info.streams.find(s => s.codec_type === 'video');
-  console.log(name, video.width, video.height, info.format.duration, 'с, видео + звук');
-  return { height: video.height, duration: Number(info.format.duration) };
+  let duration = Number(info.format.duration);
+  if (!Number.isFinite(duration)) {
+    // Streaming WebM from MediaRecorder can omit the container duration.
+    // Measure the actual recorded video instead of skipping this assertion.
+    const { packets } = JSON.parse(execFileSync(ffprobe, ['-v', 'error', '-select_streams', 'v:0',
+      '-show_entries', 'packet=pts_time,duration_time', '-of', 'json', result]));
+    const times = packets.filter(p => Number.isFinite(Number(p.pts_time)));
+    assert.ok(times.length > 1, 'Expected multiple timestamped video packets');
+    const first = Math.min(...times.map(p => Number(p.pts_time)));
+    duration = Math.max(...times.map(p => Number(p.pts_time) + (Number(p.duration_time) || 0))) - first;
+  }
+  console.log(name, video.width, video.height, duration, 'с, видео + звук');
+  return { height: video.height, duration };
 }
 
 async function run() {
@@ -179,6 +190,7 @@ async function run() {
     });
   });
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  assert.ok(await worker.evaluate(() => chrome.webRequest.onHeadersReceived.hasListeners()));
   const root = new URL(worker.url()).href.replace(/background.js$/, '');
   async function openHls(name) {
     const id = 'test-' + name;
@@ -191,8 +203,12 @@ async function run() {
     return page;
   }
   // Only the OS picker is substituted: use a real writable file in the test profile.
-  await context.addInitScript(() => {
+  await context.addInitScript(preferWebm => {
     if (location.protocol !== 'chrome-extension:') return;
+    if (preferWebm) {
+      const supports = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+      MediaRecorder.isTypeSupported = mime => mime.startsWith('video/webm') && supports(mime);
+    }
     window.hasPicker = typeof window.showSaveFilePicker === 'function';
     window.showSaveFilePicker = async ({ suggestedName }) => {
       const dir = await navigator.storage.getDirectory();
@@ -204,7 +220,7 @@ async function run() {
       const download = chrome.downloads.download.bind(chrome.downloads);
       chrome.downloads.download = opts => download({ ...opts, saveAs: false });
     }
-  });
+  }, process.argv.includes('--webm'));
   const site = context.pages()[0];
   await site.goto(main.url + '/watch');
   await site.waitForLoadState('networkidle');
@@ -217,6 +233,7 @@ async function run() {
     return page;
   }
   let panel = await popup();
+  await panel.locator('article').filter({ hasText: 'endpoint' }).waitFor();
   console.log(await panel.locator('body').innerText());
   await panel.locator('body').screenshot({ path: path.join(work, 'popup.png') });
   const text = await panel.locator('body').innerText();
